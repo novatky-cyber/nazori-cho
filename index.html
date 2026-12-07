@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>なぞり帖</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="なぞり帖">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f3ede0">
+<style>
+/* VOICE: 静かで丁寧なペン習字の練習帳。余白と朱の罫。
+   IDEA: ペン字練習帳の見開き（薄いお手本の入ったマス目）として振る舞う。
+   PICTURE: 文章が縦横に並ぶ大きな練習ページ、または一文字の大マス。
+   COLOUR/TYPE: 生成り紙・墨・朱。見出しとお手本は Klee One、UIはシステム和文ゴシック。
+   LAYOUT: 広い画面は左に練習ページ、右に教材。iPad mini 縦向きはページ→操作→教材。 */
+:root{color-scheme:light dark;--bg:light-dark(#f3ede0,#1b1813);--card:light-dark(#fbf8f1,#25211a);--ink:light-dark(#201c17,#eee6d5);--mute:light-dark(#6d6457,#a89e8c);--shu:light-dark(#b8382a,#e0705f);--line:light-dark(#ddd3c0,#3a342a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:var(--bg);color:var(--ink);font:16px/1.6 "Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Klee One",serif;font-weight:600}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--shu);outline-offset:2px}
+button.pri{background:var(--shu);border-color:var(--shu);color:#fff}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:14px max(4vw,16px) 6px}
+header h1{margin:0;font-size:32px;line-height:1.05}
+header p{margin:0;color:var(--mute);font-size:14px}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:8px max(4vw,16px) 40px;max-width:1240px;margin:0 auto}
+@media(min-width:1000px){.wrap{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}.side{position:sticky;top:12px}}
+</style>
+<header><h1>なぞり帖</h1><p>ペン字の美文字なぞり書き　— iPad mini と Apple Pencil 向け</p></header>
+<div class="wrap">
+
+<style>
+.stage{display:flex;flex-direction:column;gap:12px}
+.now{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.now b{font-family:"Klee One";font-size:19px}
+.now span{color:var(--mute);font-size:14px;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-radius:0;min-height:40px;padding:0 14px;background:transparent}
+.seg button[aria-pressed=true]{background:var(--shu);color:#fff}
+.modes{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pad{position:relative;width:100%;max-width:720px;aspect-ratio:1;margin:0 auto;border-radius:6px;box-shadow:0 1px 0 var(--line),0 14px 30px -18px rgba(60,40,20,.45)}
+.pad.text{aspect-ratio:3/4}
+.pad canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:6px}
+#ink{touch-action:none;cursor:crosshair}
+.strip{display:flex;gap:6px;padding:2px 2px 6px}
+.strip button{flex:none;width:44px;padding:0;font-family:"Klee One";font-size:22px;position:relative}
+.strip button.on{border-color:var(--shu);box-shadow:inset 0 0 0 2px var(--shu)}
+.strip button.done::after{content:"";position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--shu)}
+.tools{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.tools button{padding:0 4px;font-size:14px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px 16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.opts label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.opts select,.opts input[type=range]{min-height:40px;font-size:16px}
+select{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;min-height:44px;font-size:16px}
+.chk{flex-direction:row!important;align-items:center;gap:8px;font-size:14px!important;color:var(--ink)!important}
+.chk input{width:22px;height:22px;accent-color:var(--shu);flex:none}
+.msg{min-height:1.4em;font-size:14px;color:var(--shu);text-align:center}
+.hide{display:none!important}
+</style>
+<section class="stage" aria-label="練習">
+  <div class="modes">
+    <div class="seg" role="group" aria-label="練習の形"><button data-mode="text">文章</button><button data-mode="char">1文字</button></div>
+    <div class="seg" role="group" aria-label="向き" id="dirSeg"><button data-dir="tate">縦書き</button><button data-dir="yoko">横書き</button></div>
+    <div class="seg" role="group" aria-label="マスの大きさ" id="csSeg"><button data-cs="l">大</button><button data-cs="m">中</button><button data-cs="s">小</button></div>
+  </div>
+  <div class="now"><b id="nowTitle"></b><span id="nowPos"></span></div>
+  <div class="pad" id="pad"><canvas id="model"></canvas><canvas id="ink" aria-label="なぞり書きの紙"></canvas></div>
+  <div class="strip scroll" id="strip"></div>
+  <div class="tools">
+    <button id="bPrev">◀ 前</button>
+    <button id="bUndo">戻す</button>
+    <button id="bClear">消す</button>
+    <button id="bCmp">比べる</button>
+    <button id="bSave" class="pri">保存</button>
+    <button id="bNext">次 ▶</button>
+  </div>
+  <div class="msg" id="msg" role="status"></div>
+  <div class="opts">
+    <label>お手本の書体<select id="font"></select></label>
+    <label>お手本の濃さ <span id="opV"></span><input type="range" id="op" min="0" max="60" step="5"></label>
+    <label>ペンの太さ<input type="range" id="pen" min="2" max="14" step="1"></label>
+    <label class="chk"><input type="checkbox" id="alt">お手本の行の隣に「自分で書く行」をはさむ</label>
+    <label class="chk"><input type="checkbox" id="penOnly">Apple Pencil だけで書く（手のひら無視）</label>
+    <label>手持ちのペン字フォント（.ttf / .otf）<input type="file" id="ufont" accept=".ttf,.otf,.woff,.woff2,font/*"></label>
+  </div>
+</section>
+
+<style>
+.side{display:flex;flex-direction:column;gap:16px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{flex:none;border:0;border-radius:10px 10px 0 0;background:transparent;color:var(--mute);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--shu);font-weight:600}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.kana{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.kana button{font-family:"Klee One";font-size:24px;padding:0}
+.kana h3{grid-column:1/-1;margin:10px 0 0;font-size:13px;color:var(--mute);font-weight:400}
+.works{display:flex;flex-direction:column;gap:8px}
+.works button{text-align:left;padding:10px 14px;display:flex;flex-direction:column;gap:2px;height:auto}
+.works button.on{border-color:var(--shu);box-shadow:inset 0 0 0 1px var(--shu)}
+.works b{font-family:"Klee One";font-size:17px}
+.works small{color:var(--mute);font-size:13px}
+.works em{font-style:normal;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px;font-size:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.note a{color:var(--shu)}
+.recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}
+.recs figure{margin:0;position:relative}
+.recs img{width:100%;aspect-ratio:1;object-fit:contain;background:#fbf8f0;display:block;border-radius:6px;border:1px solid var(--line)}
+.recs figure.pg{grid-column:span 2}.recs figure.pg img{aspect-ratio:3/4}
+.recs figcaption{font-size:12px;color:var(--mute);text-align:center}
+.recs .x{position:absolute;top:2px;right:2px;min-height:28px;width:28px;padding:0;font-size:13px;border-radius:50%}
+.empty{color:var(--mute);font-size:14px;text-align:center;padding:24px 8px}
+.print h2{margin:0 0 6px;font-size:20px}
+.print p{margin:0 0 10px;font-size:14px;color:var(--mute)}
+</style>
+<aside class="side">
+  <div class="tabs scroll" role="tablist" id="tabs"></div>
+  <div class="panel" id="panel"></div>
+  <div class="panel print">
+    <h2>Goodnotes 用 PDF</h2>
+    <p>いま選んでいる教材を、薄いお手本入りの PDF にします。保存 → 共有メニュー →「Goodnotes」で読み込めば、Goodnotes 上でそのままなぞれます。</p>
+    <div class="row">
+      <select id="layout" aria-label="PDFの形"><option value="tate">文章・縦書き</option><option value="yoko">文章・横書き</option><option value="rep">1文字ずつ反復</option></select>
+      <select id="paper" aria-label="用紙"><option value="mini">iPad mini 画面サイズ</option><option value="a4">A4</option></select>
+      <button class="pri" id="bPdf">PDFを作る</button>
+    </div>
+    <p class="note" id="pdfMsg" role="status">マスの大きさ・濃さ・書体・「書く行をはさむ」は左の設定がそのまま使われます。</p>
+    <div class="row hide" id="shareRow"><button class="pri" id="bShare">Goodnotes へ送る（共有）</button><button id="bOpen">PDFを開く</button></div>
+  </div>
+</aside>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS={get(k,d){try{const v=localStorage.getItem('nz_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('nz_'+k,JSON.stringify(v));return true}catch(e){return false}}};
+
+/* ---- 教材 ---- */
+const HIRA=['あいうえお','かきくけこ','さしすせそ','たちつてと','なにぬねの','はひふへほ','まみむめも','や・ゆ・よ','らりるれろ','わ・・・を','ん・・・・'];
+const DAKU=['がぎぐげご','ざじずぜぞ','だぢづでど','ばびぶべぼ','ぱぴぷぺぽ'];
+const toKata=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
+const KANA_TEXT=[...HIRA,...DAKU].map(r=>r.replace(/・/g,'')).join('\n');
+const WORKS=[
+ {id:'neko',cat:'bun',title:'吾輩は猫である',author:'夏目漱石',text:'吾輩は猫である。名前はまだ無い。\nどこで生れたかとんと見当がつかぬ。何でも薄暗いじめじめした所でニャーニャー泣いていた事だけは記憶している。'},
+ {id:'kusa',cat:'bun',title:'草枕',author:'夏目漱石',text:'山路を登りながら、こう考えた。\n智に働けば角が立つ。情に棹させば流される。意地を通せば窮屈だ。とかくに人の世は住みにくい。'},
+ {id:'bocchan',cat:'bun',title:'坊っちゃん',author:'夏目漱石',text:'親譲りの無鉄砲で小供の時から損ばかりしている。'},
+ {id:'rasho',cat:'bun',title:'羅生門',author:'芥川龍之介',text:'ある日の暮方の事である。一人の下人が、羅生門の下で雨やみを待っていた。'},
+ {id:'iroha',cat:'bun',title:'いろは歌',author:'平安時代',text:'いろはにほへと　ちりぬるを\nわかよたれそ　つねならむ\nうゐのおくやま　けふこえて\nあさきゆめみし　ゑひもせす'},
+ {id:'makura',cat:'bun',title:'枕草子',author:'清少納言',text:'春はあけぼの。やうやう白くなりゆく山ぎは、すこしあかりて、紫だちたる雲のほそくたなびきたる。\n夏は夜。月のころはさらなり、闇もなほ、蛍の多く飛びちがひたる。'},
+ {id:'hojo',cat:'bun',title:'方丈記',author:'鴨長明',text:'ゆく河の流れは絶えずして、しかももとの水にあらず。よどみに浮かぶうたかたは、かつ消えかつ結びて、久しくとどまりたるためしなし。世の中にある人とすみかと、またかくのごとし。'},
+ {id:'heike',cat:'bun',title:'平家物語',author:'作者不詳',text:'祇園精舎の鐘の声、諸行無常の響きあり。娑羅双樹の花の色、盛者必衰の理をあらはす。\nおごれる人も久しからず、ただ春の夜の夢のごとし。たけき者も遂にはほろびぬ、ひとへに風の前の塵に同じ。'},
+ {id:'tsure',cat:'bun',title:'徒然草',author:'兼好法師',text:'つれづれなるままに、日暮らし、硯にむかひて、心にうつりゆくよしなしごとを、そこはかとなく書きつくれば、あやしうこそものぐるほしけれ。'},
+ {id:'rongo',cat:'kan',title:'論語 学而',author:'孔子',text:'子曰、学而時習之、不亦説乎。\n有朋自遠方来、不亦楽乎。\n人不知而不慍、不亦君子乎。',yomi:'子曰く、学びて時に之を習ふ、亦説ばしからずや。'},
+ {id:'shungyo',cat:'kan',title:'春暁',author:'孟浩然',text:'春眠不覚暁\n処処聞啼鳥\n夜来風雨声\n花落知多少',yomi:'春眠暁を覚えず　処処啼鳥を聞く'},
+ {id:'seiya',cat:'kan',title:'静夜思',author:'李白',text:'牀前看月光\n疑是地上霜\n挙頭望山月\n低頭思故郷',yomi:'牀前月光を看る　疑ふらくは是れ地上の霜かと'},
+ {id:'shunbo',cat:'kan',title:'春望',author:'杜甫',text:'国破山河在\n城春草木深\n感時花濺涙\n恨別鳥驚心\n烽火連三月\n家書抵万金\n白頭掻更短\n渾欲不勝簪',yomi:'国破れて山河在り　城春にして草木深し'},
+ {id:'senji',cat:'kan',title:'千字文',author:'周興嗣',text:'天地玄黄\n宇宙洪荒\n日月盈昃\n辰宿列張\n寒来暑往\n秋収冬蔵',yomi:'天地は玄黄、宇宙は洪荒'}
+];
+const PUNCT=/[\s、。，．,.「」『』（）()！？!?・…―—　]/;
+const cleanAozora=t=>t.replace(/《[^》]*》/g,'').replace(/｜/g,'').replace(/［＃[^］]*］/g,'').replace(/\r/g,'');
+const FONTS={kyo:{fam:'Klee One',w:400,l:'教科書体'},b1:{fam:'Klee One',w:600,l:'美文字 パターン1（くっきり楷書）'},b2:{fam:'Zen Kurenaido',w:400,l:'美文字 パターン2（やわらかペン字）'}};
+const NCELL={l:7,m:9,s:11};
+
+/* ---- 状態 ---- */
+const D={tab:'bun',src:'neko',title:'吾輩は猫である　夏目漱石',text:WORKS[0].text,i:0,pg:0,mode:'text',dir:'tate',cs:'m',alt:false,font:'kyo',op:25,pen:5,penOnly:false};
+const S=Object.assign({},D,LS.get('state2',{}));
+let free=LS.get('free',''),recs=LS.get('recs',[]),done=new Set(LS.get('done',[]));
+const save=()=>LS.set('state2',S);
+const F=()=>FONTS[S.font]||FONTS.kyo;
+const srcText=()=>S.src==='hira'?KANA_TEXT:S.src==='kata'?toKata(KANA_TEXT):(S.text||'');
+const seq=()=>[...srcText()].filter(c=>!PUNCT.test(c));
+let ink={},cmp=false;
+const inkKey=()=>S.mode==='char'?'c'+S.i:'p'+S.pg+S.dir+S.cs+(S.alt?1:0);
+const strokes=()=>ink[inkKey()]||(ink[inkKey()]=[]);
+
+/* ---- 描画の共通部品 ---- */
+const PAPER='#fbf8f0',SHU='#c0392b',SUMI='#1e1a16';
+const offs={};
+const fstr=(f,px)=>`${f.w} ${px}px "${f.fam}"`;
+function off(f){const k=f.fam+f.w;if(offs[k]!=null)return offs[k];const c=document.createElement('canvas').getContext('2d');c.font=fstr(f,100);const m=c.measureText('永');return offs[k]=(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2/100}
+function glyph(x,ch,cx,cy,s,f,color,a){x.save();x.globalAlpha=a;x.fillStyle=color;x.font=fstr(f,s);x.textAlign='center';x.textBaseline='alphabetic';x.fillText(ch,cx,cy+off(f)*s);x.restore()}
+async function ensureFont(f,text){try{await document.fonts.load(fstr(f,60),text||'永');delete offs[f.fam+f.w]}catch(e){}}
+function box(x,X,Y,s,strong){x.save();x.strokeStyle=SHU;x.lineWidth=Math.max(1,s/(strong?90:70));x.globalAlpha=strong?.85:.5;x.strokeRect(X,Y,s,s);
+  x.globalAlpha=strong?.4:.18;x.setLineDash([s/16,s/16]);x.beginPath();x.moveTo(X+s/2,Y);x.lineTo(X+s/2,Y+s);x.moveTo(X,Y+s/2);x.lineTo(X+s,Y+s/2);x.stroke();x.restore()}
+const ROT='ー－〜～…―「」『』（）()',SMALL='ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ',DOT='、。，．';
+function cellChar(x,ch,X,Y,cs,dir,f,color,a){
+  const cx=X+cs/2,cy=Y+cs/2,s=cs*.8;
+  if(dir==='tate'){
+    if(DOT.includes(ch))return glyph(x,ch,cx+cs*.55,cy-cs*.55,s,f,color,a);
+    if(ROT.includes(ch)){x.save();x.translate(cx,cy);x.rotate(Math.PI/2);glyph(x,ch,0,0,s,f,color,a);x.restore();return}
+    if(SMALL.includes(ch))return glyph(x,ch,cx+cs*.1,cy-cs*.1,s,f,color,a);
+  }
+  glyph(x,ch,cx,cy,s,f,color,a);
+}
+/* ページの枠組み（W×H の紙に N マス幅） */
+function geom(W,H,dir,N,hdr){
+  const m=W*.06,top=m+hdr,w=W-2*m,h=H-top-m;
+  if(dir==='yoko'){const cs=w/(N+.6),p=cs*1.32;return{cs,L:N,n:Math.max(1,Math.floor((h+cs*.32)/p)),cell:(l,i)=>[m+i*cs,top+l*p]}}
+  const cs=w/(N+.6),p=cs*1.32;return{cs,L:Math.max(2,Math.floor(h/cs-.6)),n:Math.max(1,Math.floor((w+cs*.32)/p)),cell:(l,i)=>[W-m-cs-l*p,top+i*cs]};
+}
+const HANG='、。，．」』）';
+function paginate(text,L,n,alt){
+  const segs=[];
+  for(const raw of text.split('\n')){const c=[...raw.replace(/[ \t　\r]/g,'')];if(!c.length){segs.push({c:[]});continue}
+    let i=0;while(i<c.length){let k=Math.min(L,c.length-i);const s=c.slice(i,i+k);if(i+k<c.length&&HANG.includes(c[i+k])){s.push(c[i+k]);k++}segs.push({c:s});if(alt)segs.push({c:[],w:1});i+=k}}
+  const per=alt&&n>1?n-n%2:n,pages=[];for(let i=0;i<segs.length;i+=per)pages.push(segs.slice(i,i+per));return pages.length?pages:[[]];
+}
+function drawPage(x,g,page,f,a,color){
+  for(let l=0;l<g.n;l++){for(let i=0;i<g.L;i++){const[X,Y]=g.cell(l,i);box(x,X,Y,g.cs)}
+    const s=page[l];if(s&&a>0)s.c.forEach((ch,i)=>{const[X,Y]=g.cell(l,i);cellChar(x,ch,X,Y,g.cs,S.dir,f,color,a)})}
+}
+
+/* ---- 画面の紙 ---- */
+const pad=$('#pad'),mc=$('#model'),ic=$('#ink'),mx=mc.getContext('2d'),ix=ic.getContext('2d');
+let W=0,H=0,G=null,PAGES=[[]],tok=0;
+function layoutScreen(){G=geom(W,H,S.dir,NCELL[S.cs],0);PAGES=paginate(srcText(),G.L,G.n,S.alt);if(S.pg>=PAGES.length)S.pg=PAGES.length-1}
+function fit(){
+  const r=ic.getBoundingClientRect(),d=window.devicePixelRatio||1;W=r.width;H=r.height;if(!W)return;
+  for(const c of [mc,ic]){c.width=Math.round(W*d);c.height=Math.round(H*d);c.getContext('2d').setTransform(d,0,0,d,0,0)}
+  drawModel();redrawInk();
+}
+async function drawModel(){
+  const t=++tok,f=F();
+  if(S.mode==='char'){const ch=seq()[S.i]||'';await ensureFont(f,ch);if(t!==tok)return;
+    mx.fillStyle=PAPER;mx.fillRect(0,0,W,H);box(mx,0,0,W,true);
+    if(cmp)glyph(mx,ch,W/2,W/2,W*.78,f,SHU,.55);else if(S.op>0)glyph(mx,ch,W/2,W/2,W*.78,f,SUMI,S.op/100);}
+  else{layoutScreen();const pt=PAGES[S.pg].map(s=>s.c.join('')).join('');await ensureFont(f,pt||'永');if(t!==tok)return;
+    mx.fillStyle=PAPER;mx.fillRect(0,0,W,H);drawPage(mx,G,PAGES[S.pg],f,cmp?.55:S.op/100,cmp?SHU:SUMI);}
+  renderNow();
+}
+const wsc=()=>S.mode==='char'?W:G.cs*2.4;
+function seg(x,a,b,c,s,ws){const w=(S.pen/320)*ws*(.35+((b[2]+c[2])/2)*1.3);x.lineWidth=Math.max(.8,w);x.beginPath();
+  x.moveTo((a[0]+b[0])/2*s,(a[1]+b[1])/2*s);x.quadraticCurveTo(b[0]*s,b[1]*s,(b[0]+c[0])/2*s,(b[1]+c[1])/2*s);x.stroke()}
+function paint(x,st,s,ws){x.strokeStyle='#141210';x.fillStyle='#141210';x.lineCap='round';x.lineJoin='round';const p=st.pts;
+  if(p.length===1){x.beginPath();x.arc(p[0][0]*s,p[0][1]*s,Math.max(.6,(S.pen/320)*ws*.5),0,7);x.fill();return}
+  for(let k=1;k<p.length;k++)seg(x,p[Math.max(0,k-2)],p[k-1],p[k],s,ws)}
+function redrawInk(){ix.clearRect(0,0,W,H);if(!W)return;if(S.mode==='text')layoutScreen();for(const st of strokes())paint(ix,st,W,wsc())}
+let cur=null;
+const pt=e=>{const r=ic.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.width,e.pointerType==='pen'?(e.pressure||.5):.5]};
+ic.addEventListener('pointerdown',e=>{if(S.penOnly&&e.pointerType!=='pen')return;e.preventDefault();ic.setPointerCapture(e.pointerId);cur={pts:[pt(e)]};strokes().push(cur);paint(ix,cur,W,wsc())});
+ic.addEventListener('pointermove',e=>{if(!cur)return;e.preventDefault();const ws=wsc();ix.strokeStyle='#141210';ix.lineCap='round';
+  for(const ev of (e.getCoalescedEvents?e.getCoalescedEvents():[e])){cur.pts.push(pt(ev));const p=cur.pts,k=p.length-1;seg(ix,p[Math.max(0,k-2)],p[k-1],p[k],W,ws)}});
+const end=()=>{cur=null};ic.addEventListener('pointerup',end);ic.addEventListener('pointercancel',end);
+ic.addEventListener('touchstart',e=>{if(!S.penOnly)e.preventDefault()},{passive:false});
+const ro=new ResizeObserver(fit);ro.observe(ic);
+
+/* ---- 表示 ---- */
+const dkey=i=>S.src+'|'+i;
+function renderNow(){$('#nowTitle').textContent=S.title;
+  $('#nowPos').textContent=S.mode==='char'?`${S.i+1} / ${seq().length} 文字`:`${S.pg+1} / ${PAGES.length} ページ`;
+  $('#bPrev').textContent=S.mode==='char'?'◀ 前':'◀ 前頁';$('#bNext').textContent=S.mode==='char'?'次 ▶':'次頁 ▶'}
+function renderStrip(){const el=$('#strip');el.classList.toggle('hide',S.mode!=='char');if(S.mode!=='char')return;
+  el.innerHTML=seq().map((c,i)=>`<button data-i="${i}" class="${i===S.i?'on':''} ${done.has(dkey(i))?'done':''}">${esc(c)}</button>`).join('');
+  const on=el.querySelector('.on');if(on)on.scrollIntoView({block:'nearest',inline:'center'})}
+function renderModes(){
+  $$('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===S.mode));
+  $$('[data-dir]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.dir===S.dir));
+  $$('[data-cs]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.cs===S.cs));
+  $('#dirSeg').classList.toggle('hide',S.mode==='char');$('#csSeg').classList.toggle('hide',S.mode==='char');
+  pad.classList.toggle('text',S.mode==='text');
+}
+function refresh(){cmp=false;$('#bCmp').textContent='比べる';renderModes();renderStrip();fit();save()}
+function flash(t){const m=$('#msg');m.textContent=t;clearTimeout(flash.t);flash.t=setTimeout(()=>m.textContent='',2800)}
+function setSource(src,title,text,ci){S.src=src;S.title=title;S.text=text;S.pg=0;S.i=ci||0;ink={};refresh();renderPanel()}
+
+const TABS=[['bun','文学'],['kan','漢文'],['hira','ひらがな'],['kata','カタカナ'],['free','自由入力'],['rec','記録']];
+function renderPanel(){
+  $('#tabs').innerHTML=TABS.map(([k,l])=>`<button role="tab" data-t="${k}" aria-selected="${S.tab===k}">${l}</button>`).join('');
+  const p=$('#panel'),t=S.tab;
+  if(t==='hira'||t==='kata'){const kata=t==='kata';let n=0;const cell=c=>c==='・'?'<i></i>':`<button data-k="${n++}">${esc(kata?toKata(c):c)}</button>`;
+    p.innerHTML=`<div class="row" style="margin:0 0 10px"><button class="pri" data-allk="1">50音を文章として練習</button></div><div class="kana">${HIRA.map(r=>[...r].map(cell).join('')).join('')}<h3>濁音・半濁音</h3>${DAKU.map(r=>[...r].map(cell).join('')).join('')}</div><p class="note">文字を押すと「1文字」モードでその字から練習します。</p>`}
+  else if(t==='bun'||t==='kan'){
+    p.innerHTML=`<div class="works">${WORKS.filter(w=>w.cat===t).map(w=>`<button data-w="${w.id}" class="${S.src===w.id?'on':''}"><b>${esc(w.title)}</b><small>${esc(w.author)}${w.yomi?'　｜　'+esc(w.yomi):'　｜　冒頭'}</small><em>${esc(w.text.replace(/\n/g,' '))}</em></button>`).join('')}</div>
+    <p class="note">${t==='bun'?'著作権の切れた古典・明治〜大正の作品の冒頭を収録。『人間失格』などは「自由入力」に青空文庫の本文を貼り付けて使えます。':'漢文は白文をお手本にしています。小さい字は書き下し文の冒頭です。'}</p>`}
+  else if(t==='free'){
+    p.innerHTML=`<label for="ft" class="note" style="display:block;margin:0 0 6px">練習したい文章・手紙・名前を入力、または青空文庫の本文を貼り付け（改行はそのまま行替えになります）</label>
+    <textarea id="ft" placeholder="例：恥の多い生涯を送って来ました。">${esc(free)}</textarea>
+    <div class="row"><button class="pri" id="bFree">この文章で練習</button><button id="bClean">青空文庫のルビ等を除く</button></div>
+    <p class="note">青空文庫：<a href="https://www.aozora.gr.jp/cards/000035/card301.html">太宰治『人間失格』</a>／<a href="https://www.aozora.gr.jp/">トップページ</a>。作品ページの「XHTMLファイル」で本文を開き、練習したい部分をコピーして貼り付けてください。</p>`}
+  else{
+    p.innerHTML=recs.length?`<div class="recs">${recs.map((r,i)=>`<figure class="${r.k==='p'?'pg':''}"><img src="${r.img}" alt="${esc(r.c)}の練習"><figcaption>${esc(r.c)}・${new Date(r.t).toLocaleDateString('ja-JP',{month:'numeric',day:'numeric'})}</figcaption><button class="x" data-del="${i}" aria-label="削除">×</button></figure>`).join('')}</div>
+    <div class="row"><button class="pri" id="bRecPdf">記録をPDFにする</button><button id="bRecAll">すべて消す</button></div><p class="note">記録はこの端末のブラウザ内に保存されます。残したいものはPDFにして Goodnotes へ。</p>`
+    :`<p class="empty">まだ記録はありません。<br>書き終えたら「保存」を押すと、ここに並びます。</p>`}
+}
+
+/* ---- 操作 ---- */
+$$('[data-mode]').forEach(b=>b.onclick=()=>{S.mode=b.dataset.mode;refresh()});
+$$('[data-dir]').forEach(b=>b.onclick=()=>{S.dir=b.dataset.dir;S.pg=0;$('#layout').value=S.dir;refresh()});
+$$('[data-cs]').forEach(b=>b.onclick=()=>{S.cs=b.dataset.cs;S.pg=0;refresh()});
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-t]');if(!b)return;S.tab=b.dataset.t;renderPanel();save()});
+const top=()=>window.scrollTo({top:0,behavior:'smooth'});
+$('#panel').addEventListener('click',e=>{
+  const k=e.target.closest('[data-k]'),w=e.target.closest('[data-w]'),d=e.target.closest('[data-del]'),id=e.target.id;
+  const kata=S.tab==='kata',kt=kata?'カタカナ':'ひらがな';
+  if(k){S.mode='char';setSource(kata?'kata':'hira',kt,'',+k.dataset.k);top()}
+  else if(e.target.dataset.allk){S.mode='text';setSource(kata?'kata':'hira',kt+'（50音）','');top()}
+  else if(w){const x=WORKS.find(v=>v.id===w.dataset.w);setSource(x.id,`${x.title}　${x.author}`,x.text);top()}
+  else if(d){recs.splice(+d.dataset.del,1);LS.set('recs',recs);renderPanel()}
+  else if(id==='bFree'){free=$('#ft').value;LS.set('free',free);if(!free.replace(PUNCT,'').trim()){flash('文章を入力してください');return}setSource('free','自由入力',free);top()}
+  else if(id==='bClean'){$('#ft').value=cleanAozora($('#ft').value);free=$('#ft').value;LS.set('free',free)}
+  else if(id==='bRecAll'){if(e.target.dataset.sure){recs=[];done=new Set();LS.set('recs',recs);LS.set('done',[]);renderPanel();renderStrip()}else{e.target.dataset.sure=1;e.target.textContent='もう一度押すと全削除'}}
+  else if(id==='bRecPdf')recPdf();
+});
+$('#strip').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)goChar(+b.dataset.i)});
+function goChar(i){const n=seq().length;if(i<0||i>=n)return;S.i=i;cmp=false;$('#bCmp').textContent='比べる';drawModel();redrawInk();renderStrip();save()}
+function goPage(p){if(p<0||p>=PAGES.length)return;S.pg=p;cmp=false;$('#bCmp').textContent='比べる';drawModel();redrawInk();save()}
+$('#bPrev').onclick=()=>S.mode==='char'?goChar(S.i-1):goPage(S.pg-1);
+$('#bNext').onclick=()=>S.mode==='char'?goChar(S.i+1):goPage(S.pg+1);
+$('#bUndo').onclick=()=>{strokes().pop();redrawInk()};
+$('#bClear').onclick=()=>{ink[inkKey()]=[];redrawInk()};
+$('#bCmp').onclick=()=>{cmp=!cmp;$('#bCmp').textContent=cmp?'戻る':'比べる';drawModel()};
+$('#bSave').onclick=()=>{
+  const st=strokes();if(!st.length){flash('まだ何も書いていません');return}
+  const isC=S.mode==='char',tw=isC?200:450,th=isC?200:600,c=document.createElement('canvas');c.width=tw;c.height=th;const x=c.getContext('2d');
+  x.fillStyle=PAPER;x.fillRect(0,0,tw,th);
+  if(isC)box(x,0,0,tw,true);else{const g=geom(tw,th,S.dir,NCELL[S.cs],0);drawPage(x,g,PAGES[S.pg],F(),0,SUMI)}
+  const sc=tw/W;x.save();for(const s of st)paint(x,s,tw,wsc()*sc);x.restore();
+  const label=isC?seq()[S.i]:`${S.title.split('　')[0]} p.${S.pg+1}`;
+  recs.unshift({k:isC?'c':'p',c:label,t:Date.now(),img:c.toDataURL('image/jpeg',.72)});
+  while(!LS.set('recs',recs)&&recs.length>1)recs.pop();
+  if(isC){done.add(dkey(S.i));LS.set('done',[...done])}
+  flash(`「${label}」を記録しました`);if(S.tab==='rec')renderPanel();
+  if(isC&&S.i<seq().length-1){ink[inkKey()]=[];goChar(S.i+1)}
+};
+document.addEventListener('keydown',e=>{if(e.target.matches('textarea,input,select'))return;if(e.key==='ArrowLeft')$('#bPrev').click();if(e.key==='ArrowRight')$('#bNext').click();if((e.metaKey||e.ctrlKey)&&e.key==='z'){strokes().pop();redrawInk()}});
+
+const fs=$('#font'),op=$('#op'),pen=$('#pen'),po=$('#penOnly'),al=$('#alt');
+const fillFonts=()=>{fs.innerHTML=Object.entries(FONTS).map(([k,v])=>`<option value="${k}">${esc(v.l)}</option>`).join('');if(!FONTS[S.font])S.font='kyo';fs.value=S.font};
+fillFonts();op.value=S.op;pen.value=S.pen;po.checked=S.penOnly;al.checked=S.alt;$('#opV').textContent=S.op+'%';$('#layout').value=S.dir;
+fs.onchange=()=>{S.font=fs.value;drawModel();save()};
+op.oninput=()=>{S.op=+op.value;$('#opV').textContent=S.op+'%';drawModel();save()};
+pen.oninput=()=>{S.pen=+pen.value;redrawInk();save()};
+po.onchange=()=>{S.penOnly=po.checked;save()};
+al.onchange=()=>{S.alt=al.checked;S.pg=0;drawModel();redrawInk();save()};
+
+/* 手持ちフォント（IndexedDBに保存） */
+function idb(){return new Promise((ok,ng)=>{try{const r=indexedDB.open('nazori',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>ng(r.error)}catch(e){ng(e)}})}
+async function idbDo(mode,fn){const db=await idb();return new Promise((ok,ng)=>{const t=db.transaction('f',mode);const r=fn(t.objectStore('f'));t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>ng(t.error)})}
+async function useUserFont(name,buf){const ff=new FontFace('UserPen',buf);await ff.load();document.fonts.add(ff);FONTS.user={fam:'UserPen',w:400,l:'読込：'+name.replace(/\.[^.]+$/,'').slice(0,24)};fillFonts()}
+$('#ufont').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const buf=await file.arrayBuffer();await useUserFont(file.name,buf.slice(0));S.font='user';fs.value='user';drawModel();save();flash('フォントを読み込みました');
+  try{await idbDo('readwrite',s=>s.put({name:file.name,buf},'user'))}catch(_){}}catch(err){flash('このファイルはフォントとして読み込めませんでした')}};
+(async()=>{try{const r=await idbDo('readonly',s=>s.get('user'));if(r){await useUserFont(r.name,r.buf);if(S.font==='user'){fs.value='user';drawModel()}}}catch(e){}})();
+
+/* ---- PDF ---- */
+let lastPdf=null;
+async function sharePdf(){if(!lastPdf)return 'none';const file=new File([lastPdf.blob],lastPdf.name,{type:'application/pdf'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:lastPdf.name});return 'ok'}catch(e){return e&&e.name==='AbortError'?'declined':'need-tap'}}
+  return 'noshare'}
+function openPdf(){if(!lastPdf)return;const u=URL.createObjectURL(lastPdf.blob),a=document.createElement('a');a.href=u;a.download=lastPdf.name;a.target='_blank';a.rel='noopener';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000)}
+$('#bShare').onclick=async()=>{const r=await sharePdf();if(r==='noshare'){openPdf()}};
+$('#bOpen').onclick=openPdf;
+function loadPdfLib(){return window.jspdf?Promise.resolve():new Promise((ok,ng)=>{const s=document.createElement('script');s.src='vendor/jspdf.umd.min.js';s.onload=ok;s.onerror=ng;document.head.append(s)})}
+const PAPERS={mini:{W:1240,H:1888,mm:[116,176.6]},a4:{W:1240,H:1754,mm:[210,297]}};
+function sheet(P,title,n){const c=document.createElement('canvas');c.width=P.W;c.height=P.H;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,P.W,P.H);
+  const m=P.W*.06;x.fillStyle='#3a332b';x.font='600 34px "Klee One"';x.fillText(title,m,m+30);
+  x.font='26px "Klee One"';x.textAlign='right';x.fillStyle='#8a8073';x.fillText(`　　月　　日　 p.${n}`,P.W-m,m+30);x.textAlign='left';
+  x.strokeStyle=SHU;x.globalAlpha=.45;x.beginPath();x.moveTo(m,m+50);x.lineTo(P.W-m,m+50);x.stroke();x.globalAlpha=1;return[c,x]}
+function textSheets(P,dir){const g=geom(P.W,P.H,dir,NCELL[S.cs],70),pages=paginate(srcText(),g.L,g.n,S.alt),a=Math.max(.14,S.op/100),keep=S.dir;S.dir=dir;
+  const out=pages.map((pg,i)=>{const[c,x]=sheet(P,S.title,i+1);drawPage(x,g,pg,F(),a,SUMI);return c});S.dir=keep;return out}
+function repSheets(P){const q=seq().slice(0,160),m=P.W*.06,cols=7,bx=(P.W-2*m)/cols,gap=bx*.16,topY=m+70,rows=Math.floor((P.H-topY-m+gap)/(bx+gap)),out=[];
+  for(let i=0;i<q.length;i+=rows){const[c,x]=sheet(P,S.title,out.length+1);
+    q.slice(i,i+rows).forEach((ch,r)=>{const y=topY+r*(bx+gap);for(let k=0;k<cols;k++){const X=m+k*bx;box(x,X,y,bx,true);
+      if(k===0)glyph(x,ch,X+bx/2,y+bx/2,bx*.78,F(),SUMI,1);else if(k<4)glyph(x,ch,X+bx/2,y+bx/2,bx*.78,F(),SUMI,Math.max(.14,S.op/100))}});out.push(c)}
+  return out}
+async function toPdf(P,canvases,name,msgEl){
+  msgEl.textContent='PDFを作っています…';
+  try{await loadPdfLib()}catch(e){msgEl.textContent='PDF部品を読み込めませんでした。通信状況を確認してください。';return}
+  const{jsPDF}=window.jspdf,doc=new jsPDF({unit:'mm',format:P.mm,orientation:'portrait'});
+  canvases.forEach((c,i)=>{if(i)doc.addPage(P.mm,'portrait');doc.addImage(c.toDataURL('image/jpeg',.9),'JPEG',0,0,P.mm[0],P.mm[1])});
+  lastPdf={name,blob:doc.output('blob')};$('#shareRow').classList.remove('hide');
+  let r=await sharePdf();
+  if(r==='need-tap'){msgEl.textContent=`${canvases.length}ページのPDFができました。下の「Goodnotes へ送る」を押してください。`;return}
+  if(r==='noshare'){msgEl.textContent=`${canvases.length}ページのPDFができました。「PDFを開く」から保存してください。`;return}
+  msgEl.textContent=r==='ok'?`${canvases.length}ページのPDFを送りました。`:'共有を閉じました。もう一度送るときは下のボタンを押してください。';
+}
+const fname=s=>s.split('　')[0].replace(/[^\p{L}\p{N}]/gu,'');
+$('#bPdf').onclick=async()=>{const m=$('#pdfMsg'),P=PAPERS[$('#paper').value],lay=$('#layout').value;m.textContent='書体を準備しています…';
+  await ensureFont(F(),srcText()+'永');await ensureFont({fam:'Klee One',w:600},S.title+'p.0123456789');await ensureFont(FONTS.kyo,'月日p.0123456789');
+  const pages=lay==='rep'?repSheets(P):textSheets(P,lay);
+  await toPdf(P,pages,`なぞり帖_${fname(S.title)}_${{tate:'縦書き',yoko:'横書き',rep:'反復'}[lay]}.pdf`,m)};
+async function recPdf(){
+  const m=$('#panel .note')||$('#pdfMsg'),P=PAPERS[$('#paper').value];await ensureFont({fam:'Klee One',w:600},'練習の記録p.0123456789');await ensureFont(FONTS.kyo,recs.map(r=>r.c).join('')+'0123456789/');
+  const imgs=await Promise.all(recs.map(r=>new Promise(ok=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>ok(null);im.src=r.img})));
+  const mg=P.W*.06,cols=5,bx=(P.W-2*mg)/cols,topY=mg+70,rowH=bx+44,rows=Math.floor((P.H-topY-mg)/rowH),out=[];let cs=[];
+  const flush=()=>{for(let i=0;i<cs.length;i+=cols*rows){const[c,x]=sheet(P,'練習の記録',out.length+1);
+    cs.slice(i,i+cols*rows).forEach((j,n)=>{const X=mg+(n%cols)*bx,Y=topY+Math.floor(n/cols)*rowH;if(imgs[j])x.drawImage(imgs[j],X+6,Y,bx-12,bx-12);
+      x.fillStyle='#6d6457';x.font='24px "Klee One"';x.textAlign='center';x.fillText(`${recs[j].c}　${new Date(recs[j].t).toLocaleDateString('ja-JP')}`,X+bx/2,Y+bx+20);x.textAlign='left'});out.push(c)}cs=[]};
+  recs.forEach((r,j)=>{if(r.k!=='p'){cs.push(j);return}flush();const[c,x]=sheet(P,`${r.c}（${new Date(r.t).toLocaleDateString('ja-JP')}）`,out.length+1);
+    if(imgs[j]){const aw=P.W-2*mg,ah=P.H-topY-mg,sc=Math.min(aw/imgs[j].width,ah/imgs[j].height);x.drawImage(imgs[j],mg+(aw-imgs[j].width*sc)/2,topY,imgs[j].width*sc,imgs[j].height*sc)}out.push(c)});
+  flush();await toPdf(P,out,'なぞり帖_練習の記録.pdf',m);
+}
+
+renderPanel();refresh();
+if('serviceWorker' in navigator)window.addEventListener('load',()=>{navigator.serviceWorker.register('sw.js').catch(()=>{})});
+}
+</script>
+</body>
+</html>
